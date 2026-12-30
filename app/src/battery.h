@@ -19,4 +19,12 @@ bool battery_is_low(void);
 // state.
 void battery_set_usb_present(bool present);
 
+// Current reported battery charge level in percent (0-100). Returns -1 when no
+// level has been measured yet or no battery reporting backend is enabled.
+// Used by the external indicator LEDs to choose their state.
+int battery_level_percent(void);
+
+// True while VBUS is present (the on-board charger is charging the battery).
+bool battery_is_charging(void);
+
 #endif
