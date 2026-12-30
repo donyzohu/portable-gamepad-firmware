@@ -88,6 +88,14 @@ bool battery_is_low(void) {
     return lowest_level >= 0 && lowest_level <= BATTERY_LOW_PERCENT;
 }
 
+int battery_level_percent(void) {
+    return lowest_level;
+}
+
+bool battery_is_charging(void) {
+    return usb_present;
+}
+
 void battery_set_usb_present(bool present) {
     usb_present = present;
     if (present) {
