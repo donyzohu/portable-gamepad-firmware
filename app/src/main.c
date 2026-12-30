@@ -167,10 +167,16 @@ enum LedMode {
     LED_CONNECTED = 2,
     LED_ADVERTISING = 3,
     LED_PAIRING = 4,
+    LED_LOW_BATTERY = 5,
+    LED_CHARGING = 6,
 };
 
 static atomic_t led_mode = (atomic_t) ATOMIC_INIT(LED_OFF);
 static bool led_next_blink_state = true;
+// Number of flashes already emitted in the current low battery alert burst.
+static int low_battery_flash_count = 0;
+// Software PWM breathing phase for the charging indicator.
+static int breath_tick = 0;
 
 #if DT_NODE_HAS_STATUS(DT_ALIAS(status_led), okay)
 static const struct gpio_dt_spec status_led = GPIO_DT_SPEC_GET(DT_ALIAS(status_led), gpios);
@@ -199,6 +205,18 @@ static K_WORK_DELAYABLE_DEFINE(led_work, led_work_fn);
 static void led_work_fn(struct k_work* work) {
     enum LedMode my_led_mode = (enum LedMode) atomic_get(&led_mode);
     int next_work = 0;
+
+    // A low battery is more important than the "connected" heartbeat, so it
+    // replaces that pattern with a clearly different one. Other states keep
+    // their own pattern.
+    if (my_led_mode == LED_CONNECTED && battery_is_low()) {
+        my_led_mode = LED_LOW_BATTERY;
+    }
+
+    if (my_led_mode != LED_LOW_BATTERY) {
+        low_battery_flash_count = 0;
+    }
+
     switch (my_led_mode) {
         case LED_OFF:
             set_status_led(false);
@@ -221,6 +239,33 @@ static void led_work_fn(struct k_work* work) {
             led_next_blink_state = !led_next_blink_state;
             next_work = 100;
             break;
+        case LED_LOW_BATTERY:
+            // Three quick flashes, then a long pause, repeating.
+            set_status_led(led_next_blink_state);
+            if (led_next_blink_state) {
+                led_next_blink_state = false;
+                next_work = 100;
+            } else {
+                led_next_blink_state = true;
+                low_battery_flash_count++;
+                if (low_battery_flash_count >= 3) {
+                    low_battery_flash_count = 0;
+                    next_work = 1500;
+                } else {
+                    next_work = 150;
+                }
+            }
+            break;
+        case LED_CHARGING: {
+            // Breathing: 200 ms software-PWM period, 2 s fade up/down cycle.
+            breath_tick++;
+            int phase = (breath_tick / 10) % 100;
+            int brightness = phase <= 50 ? phase * 2 : (100 - phase) * 2;
+            int duty_ticks = brightness / 10;
+            set_status_led((breath_tick % 10) < duty_ticks);
+            next_work = 20;
+            break;
+        }
     }
     if (next_work > 0) {
         k_work_reschedule(&led_work, K_MSEC(next_work));
@@ -1504,10 +1549,11 @@ UDC_STATIC_BUF_DEFINE(usb_report, MAX_REPORT_SIZE + 1);
 static void set_usb_ready(const bool ready) {
     LOG_INF("%d", ready);
     usb_ready = ready;
+    battery_set_usb_present(ready);
 #ifdef CONFIG_BT
     struct bt_conn* conn = get_active_conn();
     if (usb_ready) {
-        set_led_mode(LED_OFF);
+        set_led_mode(LED_CHARGING);
         if (conn != NULL) {
             LOG_INF("Disconnecting...");
             CHK(bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN));
@@ -1574,10 +1620,12 @@ static void usbd_msg_cb(struct usbd_context* const ctx, const struct usbd_msg* m
     switch (msg->type) {
         case USBD_MSG_VBUS_READY:
             LOG_INF("USBD_MSG_VBUS_READY");
+            battery_set_usb_present(true);
             enable_usb(ctx);
             break;
         case USBD_MSG_VBUS_REMOVED:
             LOG_INF("USBD_MSG_VBUS_REMOVED");
+            battery_set_usb_present(false);
             CHK(usbd_disable(ctx));
             break;
         default:
