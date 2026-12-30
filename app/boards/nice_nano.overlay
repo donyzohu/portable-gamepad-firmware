@@ -18,11 +18,13 @@
      *   Red   anode -> P1.02 (silk 102)
      *   Green anode -> P1.07 (silk 107)
      */
-    ext_red_led: ext_red_led {
-        gpios = <&gpio1 2 GPIO_ACTIVE_HIGH>;
-    };
-    ext_green_led: ext_green_led {
-        gpios = <&gpio1 7 GPIO_ACTIVE_HIGH>;
+    leds {
+        ext_red_led: ext_red_led {
+            gpios = <&gpio1 2 GPIO_ACTIVE_HIGH>;
+        };
+        ext_green_led: ext_green_led {
+            gpios = <&gpio1 7 GPIO_ACTIVE_HIGH>;
+        };
     };
 
     /*
