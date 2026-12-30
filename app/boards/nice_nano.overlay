@@ -12,6 +12,20 @@
     };
 
     /*
+     * External two-color common-cathode indicator LED. Each anode goes to a
+     * GPIO through its own 220-330 ohm resistor; the shared cathode goes to
+     * GND. High level lights the segment.
+     *   Red   anode -> P1.02 (silk 102)
+     *   Green anode -> P1.07 (silk 107)
+     */
+    ext_red_led: ext_red_led {
+        gpios = <&gpio1 2 GPIO_ACTIVE_HIGH>;
+    };
+    ext_green_led: ext_green_led {
+        gpios = <&gpio1 7 GPIO_ACTIVE_HIGH>;
+    };
+
+    /*
      * Battery voltage. The nRF52840 SAADC has an internal VDDHDIV5 input that
      * measures VDDH divided by 5. On the nice!nano the single-cell LiPo is
      * wired to VDDH, so VDDH equals the battery voltage; we scale it back up
